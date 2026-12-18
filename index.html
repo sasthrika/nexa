@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXA</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{color:white;min-height:100vh;background:linear-gradient(160deg,#1a0033,#4c1d95,#0f0c29,#db2777);background-attachment:fixed}
+header{padding:12px 14px;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.6);backdrop-filter:blur(12px);position:sticky;top:0;z-index:10;border-bottom:2px solid #a855f7}
+.logo{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;background:radial-gradient(circle,#a855f7,#4c1d95);border:2px solid #fff;box-shadow:0 0 20px #a855f7}
+h1{font-size:26px;letter-spacing:5px;line-height:1}
+h1 span{font-size:11px;display:block;letter-spacing:.5px;color:#d8b4fe;font-weight:400}
+#chat{padding:14px;padding-bottom:110px;display:flex;flex-direction:column;gap:12px;max-width:800px;margin:auto}
+.msg{max-width:88%;padding:12px 15px;border-radius:18px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.user{background:#7c3aed;align-self:flex-end;border-bottom-right-radius:4px}
+.ai{background:rgba(0,0,0,.65);align-self:flex-start;border-bottom-left-radius:4px;border:1px solid rgba(168,85,247,.6);backdrop-filter:blur(8px)}
+.msg img,.msg video{width:100%;border-radius:14px;margin-top:8px;border:2px solid #a855f7}
+.inputBar{position:fixed;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);backdrop-filter:blur(12px);padding:10px;display:flex;gap:8px;align-items:center;border-top:2px solid #a855f7}
+input[type=text]{flex:1;padding:13px 15px;border-radius:25px;border:none;outline:none;background:#fff;color:#000;font-size:15px}
+button{border:none;cursor:pointer;border-radius:50%;width:46px;height:46px;font-size:20px;background:#7c3aed;color:white;flex-shrink:0}
+#voiceBtn{background:#db2777} #voiceBtn.listening{background:red;animation:pulse 1s infinite}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.15)}100%{transform:scale(1)}}
+#status{text-align:center;font-size:12px;color:#e9d5ff;padding:6px}
+.welcome{font-size:60px;text-align:center}
+.thinking{opacity:0.8;animation:pulse 1s infinite}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">🤖</div>
+<div><h1>NEXA<span>by සස්ත්‍රික අහස්‍ය • NEXA S Company</span></h1></div>
+</header>
+<div id="status">NEXA Online • Study • Fun • Photo • Voice • Reels</div>
+<div id="chat">
+<div class="msg ai"><div class="welcome">🤖</div><b>අයියෝ ආවද? 😎 මම NEXA! 🔥</b><br>සස්ත්‍රික අහස්‍යයි NEXA S Company එකයි හැදුවේ මාව.<br><br>✅ Study එකට සුපිරි<br>✅ Photo එකක් එවලා අහන්න පුළුවන් - Reels වගේ පෙන්නනවා<br>✅ Video ගැනත් අහන්න පුළුවන්<br>✅ Voice එකෙන් කතා කරන්න පුළුවන් - එතකොට විතරයි මම කතා කරන්නේ<br><br>📸 Photo එකක් එවන්න, 🎤 Voice Button එක ඔබන්න!</div>
+</div>
+<div class="inputBar">
+<label for="fileIn" style="font-size:27px;cursor:pointer">📸</label>
+<input type="file" id="fileIn" accept="image/*,video/*" hidden>
+<button id="voiceBtn" onclick="startVoice()">🎤</button>
+<input type="text" id="inp" placeholder="NEXAට මොනවහරි අහන්න...">
+<button onclick="sendMsg()">➤</button>
+</div>
+<script>
+const HIDDEN_KEY = "AQ.Ab8RN6K-hYoYoTTqxwEz5eg1fDbUjwg2MZU_NWlNw_f4LHnM5A";
+let pendingImage=null, pendingType=null, voiceMode=false;
+let chatHistory = [];
+try { chatHistory = JSON.parse(localStorage.getItem('nexa_history') || '[]'); } catch(e){ chatHistory = []; }
+function saveHistory(){ try{ if(chatHistory.length>20) chatHistory = chatHistory.slice(-20); localStorage.setItem('nexa_history', JSON.stringify(chatHistory)); }catch(e){} }
+const SYSTEM_PROMPT = `You are NEXA, created by Sasthrika Ahasya and NEXA S Company. You are a super fun guy, patta aathal porak, but also best for study. Speak Sinhala mixed with English like Sri Lankan youth. Funny, friendly, helpful. Explain study topics very clearly O/L, A/L, maths, science, IT, English. Never say version number. Never say you are Gemini or Google. You are NEXA. If user sends photo, describe it like reels and answer about it. If user sends video, describe what is happening in video. Keep answers short and fun unless study question.`;
+
+async function sendMsg(){
+  let inp = document.getElementById('inp');
+  let text = inp.value.trim();
+  if(!text && !pendingImage) return;
+  addMsg(text,'user',pendingImage,pendingType);
+  inp.value='';
+  let img=pendingImage; let imgType=pendingType; pendingImage=null; pendingType=null;
+  let thinkingDiv = document.createElement('div');
+  thinkingDiv.id = 'thinking';
+  thinkingDiv.className = 'msg ai thinking';
+  thinkingDiv.innerText = 'Thinking... 🤔';
+  document.getElementById('chat').appendChild(thinkingDiv);
+  window.scrollTo(0,document.body.scrollHeight);
+  let userParts=[{text: (chatHistory.length===0 ? SYSTEM_PROMPT + "\nUser: " + text : text)}];
+  if(img && imgType && imgType.startsWith('image/')) userParts.push({inline_data:{mime_type:"image/jpeg",data:img.split(',')[1]}});
+  chatHistory.push({role:"user", parts: userParts});
+  saveHistory();
+  try{
+    let res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${HIDDEN_KEY}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents: chatHistory})});
+    let data=await res.json();
+    let reply=data.candidates?.[0]?.content?.parts?.[0]?.text || "ERROR: " + JSON.stringify(data).substring(0,300)
+    let t = document.getElementById('thinking'); if(t) t.remove();
+    chatHistory.push({role:"model", parts: [{text: reply}]});
+    saveHistory();
+    addMsg(reply,'ai');
+    if(voiceMode){ speak(reply); voiceMode=false; }
+  }catch(e){ let t = document.getElementById('thinking'); if(t) t.remove(); addMsg("Net අවුල් වගේ, ආයෙත් Try කරන්න 😅",'ai'); }
+}
+function addMsg(t,cls,img,imgType){
+  let d=document.createElement('div'); d.className='msg '+cls;
+  if(t) d.innerText=t;
+  if(img){
+    if(imgType && imgType.startsWith('video/')){
+      let v=document.createElement('video'); v.src=img; v.controls=true; d.appendChild(v);
+    } else {
+      let im=document.createElement('img'); im.src=img; d.appendChild(im);
+    }
+  }
+  document.getElementById('chat').appendChild(d);
+  window.scrollTo(0,document.body.scrollHeight);
+}
+document.getElementById('inp').addEventListener('keydown',e=>{ if(e.key==='Enter') sendMsg(); });
+document.getElementById('fileIn').addEventListener('change',e=>{
+  let f=e.target.files[0]; if(!f) return;
+  let r=new FileReader(); r.onload=()=>{ pendingImage=r.result; pendingType=f.type; addMsg("මේ Photo / Video එක ගැන අහන්න 👆",'user',r.result,f.type); };
+  r.readAsDataURL(f);
+});
+function startVoice(){
+  let btn=document.getElementById('voiceBtn');
+  let SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ alert('Voice මේ Phone එකේ Support නෑ 😅'); return; }
+  let rec=new SR();
+  rec.lang='si-LK';
+  btn.classList.add('listening'); btn.innerText='🔴';
+  rec.onresult=e=>{ document.getElementById('inp').value=e.results[0][0].transcript; voiceMode=true; btn.classList.remove('listening'); btn.innerText='🎤'; sendMsg(); };
+  rec.onerror=()=>{ btn.classList.remove('listening'); btn.innerText='🎤'; };
+  rec.onend=()=>{ btn.classList.remove('listening'); btn.innerText='🎤'; };
+  rec.start();
+}
+function speak(t){
+  let clean=t.replace(/[*#_]/g,'').substring(0,500);
+  let u=new SpeechSynthesisUtterance(clean); u.lang='si-LK'; speechSynthesis.speak(u);
+}
+</script>
+</body>
+</html>
